@@ -11,11 +11,8 @@ from homeassistant.helpers.storage import Store
 
 from .const import (
     STORAGE_KEY_APPETITE_LEVELS,
-    STORAGE_KEY_BLOOD_GLUCOSE,
     STORAGE_KEY_DRINKS,
     STORAGE_KEY_GENERIC_LOGS,
-    STORAGE_KEY_GLYCATED_HEMOGLOBIN,
-    STORAGE_KEY_KETONES,
     STORAGE_KEY_MEALS,
     STORAGE_KEY_MEDICATIONS,
     STORAGE_KEY_THIRST_LEVELS,
@@ -28,11 +25,8 @@ from .const import (
 from .models import (
     AppetiteLevelRecord,
     BathroomVisit,
-    BloodGlucoseRecord,
     DrinkRecord,
     GenericLog,
-    GlycatedHemoglobinRecord,
-    KetoneRecord,
     MealRecord,
     MedicationRecord,
     ThirstLevelRecord,
@@ -53,7 +47,7 @@ class _StoredRecord(Protocol):
 class _RecordCollection[T: _StoredRecord]:
     """Per-pet list storage backed by a single HA `Store` file.
 
-    Every pet-health record type (visits, meals, blood glucose, ...) used to
+    Every pet-health record type (visits, meals, weight, ...) used to
     get its own hand-written copy of "keep a dict[pet_id, list], load it,
     re-serialize the whole thing and save it". This class holds that logic
     once. The on-disk layout (`{pet_id: [record.to_dict(), ...]}` in its own
@@ -131,15 +125,6 @@ class PetHealthStore:
         self._generic_logs = _RecordCollection(
             hass, STORAGE_KEY_GENERIC_LOGS, GenericLog.from_dict
         )
-        self._blood_glucose = _RecordCollection(
-            hass, STORAGE_KEY_BLOOD_GLUCOSE, BloodGlucoseRecord.from_dict
-        )
-        self._glycated_hemoglobin = _RecordCollection(
-            hass, STORAGE_KEY_GLYCATED_HEMOGLOBIN, GlycatedHemoglobinRecord.from_dict
-        )
-        self._ketones = _RecordCollection(
-            hass, STORAGE_KEY_KETONES, KetoneRecord.from_dict
-        )
 
         # visit_id -> pet_id, so amend/confirm/reassign/delete don't need to
         # scan every pet's full visit history to find one visit.
@@ -159,9 +144,6 @@ class PetHealthStore:
             self._weight.async_load(),
             self._vomit.async_load(),
             self._generic_logs.async_load(),
-            self._blood_glucose.async_load(),
-            self._glycated_hemoglobin.async_load(),
-            self._ketones.async_load(),
         )
 
         for pet_id, visits in self._visits.data.items():
@@ -339,37 +321,6 @@ class PetHealthStore:
         """Get all generic logs for a pet."""
         return self._generic_logs.get(pet_id)
 
-    async def async_save_blood_glucose(self, record: BloodGlucoseRecord) -> None:
-        """Save a blood glucose record."""
-        await self._blood_glucose.async_append_and_save(record)
-        self._notify_callbacks(record.pet_id)
-
-    async def async_save_glycated_hemoglobin(
-        self, record: GlycatedHemoglobinRecord
-    ) -> None:
-        """Save a glycated hemoglobin record."""
-        await self._glycated_hemoglobin.async_append_and_save(record)
-        self._notify_callbacks(record.pet_id)
-
-    async def async_save_ketones(self, record: KetoneRecord) -> None:
-        """Save a ketone record."""
-        await self._ketones.async_append_and_save(record)
-        self._notify_callbacks(record.pet_id)
-
-    def get_blood_glucose_records(self, pet_id: str) -> list[BloodGlucoseRecord]:
-        """Get all blood glucose records for a pet."""
-        return self._blood_glucose.get(pet_id)
-
-    def get_glycated_hemoglobin_records(
-        self, pet_id: str
-    ) -> list[GlycatedHemoglobinRecord]:
-        """Get all glycated hemoglobin records for a pet."""
-        return self._glycated_hemoglobin.get(pet_id)
-
-    def get_ketone_records(self, pet_id: str) -> list[KetoneRecord]:
-        """Get all ketone records for a pet."""
-        return self._ketones.get(pet_id)
-
     def register_update_callback(self, pet_id: str, callback: Callable) -> None:
         """Register a callback for when data is updated."""
         self._callbacks.setdefault(pet_id, []).append(callback)
@@ -392,9 +343,6 @@ class PetHealthStore:
             self._weight,
             self._vomit,
             self._generic_logs,
-            self._blood_glucose,
-            self._glycated_hemoglobin,
-            self._ketones,
         )
         pet_ids: set[str] = set()
         for collection in collections:
